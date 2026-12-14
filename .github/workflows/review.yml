@@ -84,6 +84,8 @@ jobs:
         with:
           ref: refs/pull/${{ steps.pr.outputs.number }}/head
           fetch-depth: 0
+          # 기본값(true)이면 GITHUB_TOKEN 이 .git/config 에 남아 에이전트가 읽을 수 있습니다.
+          persist-credentials: false
 
       # base 프롬프트는 이 파일과 **같은 릴리스 태그**에서 가져옵니다.
       # base-ref 기본값이 곧 이 워크플로가 속한 태그이고(v1 파일이면 v1),
@@ -103,6 +105,7 @@ jobs:
           ref: ${{ inputs.base-ref }}
           path: .muse-base
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Install Muse Code CLI
         run: |
@@ -139,6 +142,9 @@ jobs:
             exit 1
           fi
           cp "$src" "$base"
+          # 게시 스텝의 시크릿 필터/게시 스크립트와 출력 스키마도 같은 ref 에서 가져옵니다.
+          cp -r "$GITHUB_WORKSPACE/.muse-base/scripts" "$work/scripts"
+          cp "$GITHUB_WORKSPACE/.muse-base/prompt/output-schema.json" "$work/output-schema.json"
           rm -rf "$GITHUB_WORKSPACE/.muse-base"
 
           # focus 파일은 호출 레포의 **기본 브랜치**에서만 가져옵니다.
@@ -166,20 +172,69 @@ jobs:
           grep -q '__[A-Z_]\{3,\}__' "$work/prompt.md" \
             && { echo "::error::치환되지 않은 플레이스홀더가 남아 있습니다."; exit 1; } || true
 
+          # 에이전트에게는 GitHub 토큰도 셸도 주지 않으므로 diff 를 여기서 받아 붙입니다.
+          # (플레이스홀더 검사 뒤에 붙여야 diff 안의 __X__ 문자열에 걸리지 않습니다.)
+          gh pr diff "$PR_NUMBER" --repo "$REPO" > "$work/pr.diff"
+          max=300000
+          {
+            printf '\n\n---\n아래는 이 PR 의 diff 입니다.\n\n````diff\n'
+            head -c "$max" "$work/pr.diff"
+            printf '\n````\n'
+            if [ "$(wc -c < "$work/pr.diff")" -gt "$max" ]; then
+              printf '\n(diff 가 커서 앞 %s 바이트만 붙였습니다. 나머지는 워크스페이스 파일을 직접 읽으세요.)\n' "$max"
+            fi
+          } >> "$work/prompt.md"
+
+      # 에이전트에는 시크릿을 최소한으로만 줍니다.
+      #   - GH_TOKEN 없음: 에이전트는 GitHub 에 쓰지 않고 리뷰를 최종 응답(JSON)으로만 냅니다.
+      #   - env -i: 러너/스텝 환경을 통째로 끊고 PATH/HOME/LANG 만 넘깁니다.
+      #   - API 키는 환경변수가 아니라 --api-key-stdin 으로만 넘깁니다.
+      #   - --disable-shell: 셸이 없으니 env/printenv/$(...) 같은 명령 자체가 불가능합니다.
+      #     워크스페이스 읽기 도구만 남고, --disable-write/--disable-web-tools 로 쓰기/웹도 끕니다.
+      #   - HOME 은 임시 디렉터리: 러너 사용자의 muse 로그인 정보·세션 로그를 못 보게 합니다.
       - name: Muse Code Review
         env:
-          # 시크릿에는 Model API 대시보드에서 발급한 API 키가 들어 있습니다.
-          # META_API_KEY: Muse Code CLI 가 읽는 변수. 저장된 로그인 세션보다 우선합니다.
-          # MODEL_API_KEY: Model API / 공식 SDK 가 읽는 변수. 같은 키를 사용합니다.
           META_API_KEY: ${{ secrets.META_API_KEY }}
-          MODEL_API_KEY: ${{ secrets.META_API_KEY }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODEL: ${{ inputs.model }}
+          EFFORT: ${{ inputs.reasoning-effort }}
+          MAX_STEPS: ${{ inputs.max-model-steps }}
         run: |
-          muse exec \
-            --provider meta \
-            --model "${{ inputs.model }}" \
-            --reasoning-effort "${{ inputs.reasoning-effort }}" \
-            --approval-mode never \
-            --sandbox-network enabled \
-            --max-model-steps "${{ inputs.max-model-steps }}" \
-            --prompt-file "$RUNNER_TEMP/muse/prompt.md"
+          set -euo pipefail
+          work="$RUNNER_TEMP/muse"
+          muse_bin="$(command -v muse)"
+          agent_home="$work/home"
+          rm -rf "$agent_home"; mkdir -p "$agent_home"
+          trap 'rm -rf "$agent_home"' EXIT
+
+          printf '%s' "$META_API_KEY" | env -i \
+            PATH="$(dirname "$muse_bin"):/usr/local/bin:/usr/bin:/bin" \
+            HOME="$agent_home" \
+            LANG=C.UTF-8 \
+            "$muse_bin" exec \
+              --provider meta \
+              --api-key-stdin \
+              --model "$MODEL" \
+              --reasoning-effort "$EFFORT" \
+              --approval-mode never \
+              --disable-shell \
+              --disable-write \
+              --disable-web-tools \
+              --no-session-log \
+              --workspace "$GITHUB_WORKSPACE" \
+              --max-model-steps "$MAX_STEPS" \
+              --output-schema "$work/output-schema.json" \
+              --prompt-file "$work/prompt.md" \
+              > "$work/review.json"
+          # review.json 은 로그에 찍지 않습니다. 게시 전 필터는 다음 스텝에서 합니다.
+
+      # 게시는 이 스텝만 합니다. 모든 본문은 scripts/redact.py 필터를 거치며,
+      # 필터가 걸리면 정제본만 게시하고 job 을 실패시킵니다(값은 로그에 남기지 않음).
+      # META_API_KEY 는 "알려진 시크릿 값" 대조용으로만 넘깁니다.
+      - name: Post review (secret-filtered)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          META_API_KEY: ${{ secrets.META_API_KEY }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+        run: python3 -I "$RUNNER_TEMP/muse/scripts/post_review.py" "$RUNNER_TEMP/muse/review.json"

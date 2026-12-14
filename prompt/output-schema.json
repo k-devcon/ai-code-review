@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "comments"],
+  "properties": {
+    "summary": {
+      "type": "string",
+      "description": "총평 코멘트 본문(마크다운). 첫 줄은 심각도 배지."
+    },
+    "comments": {
+      "type": "array",
+      "description": "인라인 코멘트. 이 PR diff 의 변경된(오른쪽) 줄에만 답니다.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "line", "body"],
+        "properties": {
+          "path": { "type": "string", "description": "레포 루트 기준 파일 경로" },
+          "line": { "type": "integer", "description": "새 파일 기준 줄 번호" },
+          "body": { "type": "string", "description": "코멘트 본문(마크다운), 맨 앞에 심각도 이모지" }
+        }
+      }
+    }
+  }
+}
