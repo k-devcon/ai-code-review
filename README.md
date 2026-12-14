@@ -137,8 +137,31 @@ git tag -f v1 && git push -f origin v1
 ## 보안
 
 이 레포에 push 할 수 있는 사람은 **모든 레포의 리뷰어 동작을 바꿀 수 있습니다.**
-리뷰어는 self-hosted 러너에서 `--approval-mode never --sandbox-network enabled`
-로 돕니다. main 브랜치 보호를 반드시 걸어 두세요.
+main 브랜치 보호를 반드시 걸어 두세요.
+
+에이전트와 게시를 분리해 두었습니다. 리뷰 코멘트에 러너 환경변수가 섞여 게시된
+사고 이후의 구조입니다.
+
+- **에이전트(`Muse Code Review` 스텝)**: `env -i` 로 환경을 끊고 PATH/HOME/LANG 만
+  넘깁니다. `GH_TOKEN` 은 없고, API 키는 `--api-key-stdin` 으로만 받습니다.
+  `--disable-shell --disable-write --disable-web-tools` 라 셸 명령(`env`,
+  `printenv`, `$(...)` 등)을 아예 실행할 수 없고 워크스페이스 읽기만 됩니다.
+  HOME 은 임시 디렉터리, `--no-session-log` 로 세션 로그도 남기지 않습니다.
+  diff 는 렌더 스텝이 받아 프롬프트에 붙이고, 체크아웃은 `persist-credentials: false`
+  라 `.git/config` 에 토큰이 남지 않습니다. 리뷰는 `prompt/output-schema.json`
+  형태의 최종 응답(JSON)으로만 나옵니다.
+- **게시(`Post review` 스텝)**: `scripts/post_review.py` 만 GitHub 토큰을 갖고,
+  모든 본문을 `scripts/redact.py` 에 통과시킨 뒤 게시합니다. 알려진 시크릿 값,
+  흔한 토큰 패턴(`ghs_`/`ghp_`/`github_pat_`/`LLM_`/`sk-`/JWT/PEM),
+  `*KEY=`/`*TOKEN=`/`*SECRET=` 값은 `[REDACTED]` 로 가리고, env 덤프처럼 보이는
+  본문은 통째로 차단합니다. 하나라도 걸리면 정제본만 게시하고 job 을 **실패**
+  시킵니다(로그에는 분류 이름만, 값은 남기지 않음).
+
+필터 셀프 체크:
+
+```bash
+python3 -m unittest discover -s scripts -v
+```
 
 리뷰 job 의 권한은 `contents: read` 이고 코멘트 작성용으로만
 `pull-requests: write` / `issues: write` 를 씁니다. 코드를 push 하지 않습니다.
