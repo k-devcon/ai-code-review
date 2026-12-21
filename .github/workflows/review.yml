@@ -154,18 +154,27 @@ jobs:
           # 바꾸는 것을 막기 위함입니다. (도입 PR 에서는 아직 없으니 그냥 건너뜁니다.)
           focus="$work/focus.md"
           merged="$work/merged.md"
+          # 실패 시 gh 가 404 에러 JSON 을 stdout 으로 내므로, 실패하면 반드시 파일을 지웁니다.
+          # (안 지우면 에러 본문이 focus 로 프롬프트에 끼어 들어갑니다.)
           fetch_focus() {
-            gh api "repos/$REPO/contents/$1?ref=$DEFAULT_BRANCH" \
-              -H "Accept: application/vnd.github.raw" > "$focus" 2>/dev/null && [ -s "$focus" ]
+            if gh api "repos/$REPO/contents/$1?ref=$DEFAULT_BRANCH" \
+                 -H "Accept: application/vnd.github.raw" > "$focus" 2>/dev/null && [ -s "$focus" ]; then
+              return 0
+            fi
+            rm -f "$focus"
+            return 1
           }
           # 레포 이름 변경(muse-review → ai-code-review) 전의 기본 경로도 계속 읽어 줍니다.
           legacy_focus=.github/muse-review-focus.md
-          if ! fetch_focus "$FOCUS_PATH" && [ "$FOCUS_PATH" = .github/ai-code-review-focus.md ] \
-               && fetch_focus "$legacy_focus"; then
+          have_focus=false
+          if fetch_focus "$FOCUS_PATH"; then
+            have_focus=true
+          elif [ "$FOCUS_PATH" = .github/ai-code-review-focus.md ] && fetch_focus "$legacy_focus"; then
             echo "::warning::$legacy_focus 는 이전 경로입니다. $FOCUS_PATH 로 옮겨 주세요."
             FOCUS_PATH="$legacy_focus"
+            have_focus=true
           fi
-          if [ -s "$focus" ]; then
+          if $have_focus; then
             echo "focus: $DEFAULT_BRANCH:$FOCUS_PATH ($(wc -l < "$focus") 줄)"
             awk -v f="$focus" '/^__FOCUS__$/ { while ((getline line < f) > 0) print line; next } { print }' \
               "$work/base.md" > "$merged"
