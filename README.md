@@ -114,7 +114,7 @@ cat /tmp/x/ai-review/prompt.md
 
 | 입력 | 기본값 | 설명 |
 |---|---|---|
-| `model` | `claude-sonnet-5-5` | 별칭(`sonnet`/`opus`)이나 전체 모델 ID |
+| `model` | `claude-opus-5-5` | 별칭(`sonnet`/`opus`)이나 전체 모델 ID |
 | `reasoning-effort` | `medium` | `low`/`medium`/`high`/`xhigh`/`max` |
 | `max-model-steps` | `30` | `claude --max-turns` |
 | `focus-path` | `.github/ai-code-review-focus.md` | 레포별 관점 파일. 없으면 이전 경로 `.github/muse-review-focus.md` 도 읽음 |

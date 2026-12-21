@@ -14,7 +14,7 @@ on:
       model:
         description: Claude Code CLI 에 넘길 모델 (별칭 sonnet/opus 또는 전체 모델 ID)
         type: string
-        default: claude-sonnet-5-5
+        default: claude-opus-5-5
       reasoning-effort:
         description: low / medium / high / xhigh / max
         type: string
