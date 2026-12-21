@@ -32,8 +32,8 @@ ENV_DUMP_THRESHOLD = 8
 # 값으로 쓰기엔 너무 짧은 시크릿은 무시(오탐 방지). 실제 토큰/키는 훨씬 깁니다.
 MIN_SECRET_LEN = 8
 
-# 게시 스텝 env 에서 값 자체를 가릴 변수 이름. MUSE_SECRET_ENV(쉼표 구분)로 추가 가능.
-DEFAULT_SECRET_ENV = ("GH_TOKEN", "GITHUB_TOKEN", "META_API_KEY", "MODEL_API_KEY")
+# 게시 스텝 env 에서 값 자체를 가릴 변수 이름. REVIEW_SECRET_ENV(쉼표 구분)로 추가 가능.
+DEFAULT_SECRET_ENV = ("GH_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY", "META_API_KEY", "MODEL_API_KEY")
 
 # \b 는 한글도 단어 문자로 봐서 "토큰ghs_..." 처럼 붙은 경우를 놓친다. ASCII 기준 경계.
 _B = r"(?<![A-Za-z0-9_])"
@@ -76,7 +76,8 @@ def known_secrets_from_env(env: dict[str, str] | None = None) -> list[str]:
     """env 에서 시크릿 변수의 값을 모은다. 긴 것부터(부분 치환 방지)."""
     env = os.environ if env is None else env
     names = set(DEFAULT_SECRET_ENV)
-    names |= {n.strip() for n in env.get("MUSE_SECRET_ENV", "").split(",") if n.strip()}
+    extra = env.get("REVIEW_SECRET_ENV", "") + "," + env.get("MUSE_SECRET_ENV", "")  # MUSE_ 는 v1 호환
+    names |= {n.strip() for n in extra.split(",") if n.strip()}
     values = {env[n] for n in names if len(env.get(n, "")) >= MIN_SECRET_LEN}
     return sorted(values, key=len, reverse=True)
 
