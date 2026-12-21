@@ -33,7 +33,7 @@ ENV_DUMP_THRESHOLD = 8
 MIN_SECRET_LEN = 8
 
 # 게시 스텝 env 에서 값 자체를 가릴 변수 이름. MUSE_SECRET_ENV(쉼표 구분)로 추가 가능.
-DEFAULT_SECRET_ENV = ("GH_TOKEN", "GITHUB_TOKEN", "META_API_KEY", "MODEL_API_KEY")
+DEFAULT_SECRET_ENV = ("GH_TOKEN", "GITHUB_TOKEN", "ANTHROPIC_API_KEY", "META_API_KEY", "MODEL_API_KEY")
 
 # \b 는 한글도 단어 문자로 봐서 "토큰ghs_..." 처럼 붙은 경우를 놓친다. ASCII 기준 경계.
 _B = r"(?<![A-Za-z0-9_])"

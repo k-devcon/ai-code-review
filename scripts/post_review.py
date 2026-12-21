@@ -34,6 +34,13 @@ def parse_review(raw: str) -> tuple[str, list[dict]]:
             continue
     if not isinstance(data, dict):
         return raw, []
+    # Claude Code `--output-format json` 결과 래퍼: 리뷰 본문은 structured_output 에 있다.
+    # 래퍼인데 structured_output 이 없으면(에러/턴 초과 등) 래퍼 메타데이터를 총평으로
+    # 게시하지 않도록 빈 리뷰로 취급한다.
+    if data.get("type") == "result":
+        data = data.get("structured_output")
+        if not isinstance(data, dict):
+            return "", []
     summary = data.get("summary") if isinstance(data.get("summary"), str) else ""
     comments = []
     for c in data.get("comments") or []:

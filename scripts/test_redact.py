@@ -17,6 +17,7 @@ FAKE_LLM = "LLM_" + "fakefake" * 4
 FAKE_SK = "sk-" + "placeholder" * 3
 FAKE_JWT = "eyJ" + "hbGciOiJIUzI1" + "." + "eyJ" + "zdWIiOiJmYWtl" + "." + "c2lnbmF0dXJl"
 FAKE_KEY = "not-a-real-key-" + "0" * 20
+FAKE_ANT = "sk-ant-api03-" + "fakeFAKE" * 4
 
 
 class RedactTest(unittest.TestCase):
@@ -59,6 +60,11 @@ class RedactTest(unittest.TestCase):
         self.assertNotIn(FAKE_KEY, r.text)
         self.assertIn("known-secret", r.findings)
 
+    def test_anthropic_key(self):
+        self.assertClean(f"키는 {FAKE_ANT} 입니다", FAKE_ANT)
+        secrets = known_secrets_from_env({"ANTHROPIC_API_KEY": FAKE_KEY})
+        self.assertIn(FAKE_KEY, secrets)
+
     def test_env_dump_mid_sentence_is_blocked(self):
         # 실제 사고 형태: 정상 문장 중간에 env 출력이 통째로 끼어든 경우.
         dump = "\n".join(f"FAKE_VAR_{i}=value{i}" for i in range(12))
@@ -91,6 +97,19 @@ class ParseReviewTest(unittest.TestCase):
     def test_json_with_noise(self):
         s, _ = parse_review('다음은 결과입니다\n{"summary": "총평", "comments": []}\n')
         self.assertEqual(s, "총평")
+
+    def test_claude_result_wrapper(self):
+        raw = ('{"type": "result", "subtype": "success", "is_error": false, "result": "...",'
+               ' "structured_output": {"summary": "총평", "comments":'
+               ' [{"path": "a.py", "line": 3, "body": "x"}]}}')
+        s, c = parse_review(raw)
+        self.assertEqual(s, "총평")
+        self.assertEqual(c, [{"path": "a.py", "line": 3, "body": "x"}])
+
+    def test_claude_result_wrapper_without_output(self):
+        # 턴 초과/에러로 structured_output 이 없으면 래퍼 메타데이터를 게시하지 않는다.
+        raw = '{"type": "result", "subtype": "error_max_turns", "is_error": true, "session_id": "s"}'
+        self.assertEqual(parse_review(raw), ("", []))
 
     def test_plain_text_fallback(self):
         s, c = parse_review("그냥 텍스트")

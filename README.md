@@ -1,7 +1,12 @@
 # muse-review
 
-조직 공통 AI 코드 리뷰어. PR 이 열리면 Muse Code CLI 가 diff 를 읽고 한국어로
+조직 공통 AI 코드 리뷰어. PR 이 열리면 Claude Code CLI 가 diff 를 읽고 한국어로
 총평 + 인라인 코멘트를 남깁니다.
+
+> **v1 → v2.** v1 은 Muse Code CLI(`muse-spark-1.3-contributor`)를 썼는데 해당 모델이
+> 내려가 더 이상 동작하지 않습니다. v2 는 Claude Code CLI 로 바꿨고, 시크릿 이름이
+> `META_API_KEY` → `ANTHROPIC_API_KEY` 로 바뀝니다. 호출부에서 `@v1` → `@v2` 와
+> 시크릿 이름만 바꾸면 됩니다. 레포 이름은 호환을 위해 그대로 둡니다.
 
 레포마다 워크플로 yml(약 110줄)과 리뷰 프롬프트(39줄)를 복사해 두던 것을 여기
 한 곳으로 모은 것입니다. 도입 레포에는 호출부 10여 줄만 남습니다.
@@ -11,7 +16,7 @@
 레포에 `.github/workflows/muse-review.yml` 을 만듭니다.
 
 ```yaml
-name: Muse Code Review
+name: Claude Code Review
 
 on:
   # PR 최초 생성 시에만 자동 실행. 이후 추가 커밋(synchronize)에는 반응하지 않습니다.
@@ -23,23 +28,24 @@ on:
 
 jobs:
   review:
-    uses: k-devcon/muse-review/.github/workflows/review.yml@v1
+    uses: k-devcon/muse-review/.github/workflows/review.yml@v2
     secrets:
-      META_API_KEY: ${{ secrets.META_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     permissions:
       contents: read
       pull-requests: write
       issues: write
 ```
 
-그리고 레포에 `META_API_KEY` 시크릿(Model API 대시보드에서 발급한 키)이 있어야
-합니다. org 레벨 시크릿이 있으면 그것도 `secrets.META_API_KEY` 로 잡힙니다.
+그리고 레포에 `ANTHROPIC_API_KEY` 시크릿(Claude Console 에서 발급한 API 키,
+`sk-ant-api03-...`)이 있어야 합니다. org 레벨 시크릿이 있으면 그것도
+`secrets.ANTHROPIC_API_KEY` 로 잡힙니다.
 
 `secrets: inherit` 이 아니라 위처럼 하나만 명시적으로 넘기세요. inherit 은 호출
 레포의 **모든** 시크릿을 중앙 워크플로에 넘깁니다.
 
 ```bash
-gh secret set META_API_KEY --repo k-devcon/<repo>
+gh secret set ANTHROPIC_API_KEY --repo k-devcon/<repo>
 ```
 
 이게 전부입니다. 대부분의 레포는 프롬프트를 따로 두지 않아도 됩니다.
@@ -81,9 +87,9 @@ cat /tmp/x/muse/prompt.md
 ```
 
 `base.md` 는 워크플로와 **같은 릴리스 태그**에서 읽습니다(`base-ref` 입력,
-기본값 `v1`). main 에 머지해도 `v1` 태그를 옮기기 전까지는 반영되지 않습니다.
+기본값 `v2`). main 에 머지해도 `v2` 태그를 옮기기 전까지는 반영되지 않습니다.
 
-`v1` 브랜치에서 프롬프트 변경을 미리 시험하려면 호출부에서 넘기세요:
+브랜치에서 프롬프트 변경을 미리 시험하려면 호출부에서 넘기세요:
 
 ```yaml
     with:
@@ -107,11 +113,11 @@ cat /tmp/x/muse/prompt.md
 
 | 입력 | 기본값 | 설명 |
 |---|---|---|
-| `model` | `muse-spark-1.3-contributor` | |
-| `reasoning-effort` | `medium` | |
-| `max-model-steps` | `30` | |
+| `model` | `claude-sonnet-5-5` | 별칭(`sonnet`/`opus`)이나 전체 모델 ID |
+| `reasoning-effort` | `medium` | `low`/`medium`/`high`/`xhigh`/`max` |
+| `max-model-steps` | `30` | `claude --max-turns` |
 | `focus-path` | `.github/muse-review-focus.md` | 레포별 관점 파일 |
-| `base-ref` | `v1` | base 프롬프트를 가져올 ref. 보통 건드리지 않음 |
+| `base-ref` | `v2` | base 프롬프트를 가져올 ref. 보통 건드리지 않음 |
 | `runs-on` | `self-hosted` | |
 | `timeout-minutes` | `20` | 실측 리뷰 소요는 5~6분 수준 |
 
@@ -123,15 +129,15 @@ cat /tmp/x/muse/prompt.md
 
 ## 버전 고정
 
-`@v1` 태그를 쓰세요. `@main` 으로 걸면 여기 머지되는 순간 전 레포 리뷰어 동작이
+`@v2` 태그를 쓰세요. `@main` 으로 걸면 여기 머지되는 순간 전 레포 리뷰어 동작이
 바뀝니다.
 
-`v1` 은 이동하는 태그(moving tag)라 호환되는 개선은 자동으로 따라옵니다.
-호환이 깨지는 변경은 `v2` 로 나가고, `v1` 은 그대로 둡니다.
+`v2` 는 이동하는 태그(moving tag)라 호환되는 개선은 자동으로 따라옵니다.
+호환이 깨지는 변경은 `v3` 로 나가고, `v2` 는 그대로 둡니다.
 
 ```bash
 # 릴리스
-git tag -f v1 && git push -f origin v1
+git tag -f v2 && git push -f origin v2
 ```
 
 ## 보안
@@ -142,17 +148,21 @@ main 브랜치 보호를 반드시 걸어 두세요.
 에이전트와 게시를 분리해 두었습니다. 리뷰 코멘트에 러너 환경변수가 섞여 게시된
 사고 이후의 구조입니다.
 
-- **에이전트(`Muse Code Review` 스텝)**: `env -i` 로 환경을 끊고 PATH/HOME/LANG 만
-  넘깁니다. `GH_TOKEN` 은 없고, API 키는 `--api-key-stdin` 으로만 받습니다.
-  `--disable-shell --disable-write --disable-web-tools` 라 셸 명령(`env`,
-  `printenv`, `$(...)` 등)을 아예 실행할 수 없고 워크스페이스 읽기만 됩니다.
-  HOME 은 임시 디렉터리, `--no-session-log` 로 세션 로그도 남기지 않습니다.
+- **에이전트(`Claude Code Review` 스텝)**: `env -i` 로 환경을 끊고 PATH/HOME/LANG 과
+  `ANTHROPIC_API_KEY` 만 넘깁니다(Claude Code 는 키를 stdin 으로 받는 옵션이 없음).
+  `GH_TOKEN` 은 없고, `--tools Read,Grep,Glob` 이라 셸·쓰기·웹 도구가 아예 없어
+  `env`, `printenv`, `$(...)` 같은 명령을 실행할 수 없습니다. `--permission-mode dontAsk`
+  라 워크스페이스 밖 파일 읽기도 거부됩니다. `--bare` 로 PR head 의 `CLAUDE.md`·hooks·
+  플러그인을, `--setting-sources user` 로 PR head 의 `.claude/settings*.json` 을,
+  `--strict-mcp-config` 로 `.mcp.json` 을 무시합니다(PR 이 설정의 `env` 로
+  `ANTHROPIC_BASE_URL` 을 바꿔 키를 빼가는 경로 차단). HOME 은 임시 디렉터리,
+  `--no-session-persistence` 로 세션 기록도 남기지 않습니다.
   diff 는 렌더 스텝이 받아 프롬프트에 붙이고, 체크아웃은 `persist-credentials: false`
   라 `.git/config` 에 토큰이 남지 않습니다. 리뷰는 `prompt/output-schema.json`
-  형태의 최종 응답(JSON)으로만 나옵니다.
+  형태의 최종 응답(`--json-schema`, 결과의 `structured_output`)으로만 나옵니다.
 - **게시(`Post review` 스텝)**: `scripts/post_review.py` 만 GitHub 토큰을 갖고,
   모든 본문을 `scripts/redact.py` 에 통과시킨 뒤 게시합니다. 알려진 시크릿 값,
-  흔한 토큰 패턴(`ghs_`/`ghp_`/`github_pat_`/`LLM_`/`sk-`/JWT/PEM),
+  흔한 토큰 패턴(`ghs_`/`ghp_`/`github_pat_`/`LLM_`/`sk-`·`sk-ant-`/JWT/PEM),
   `*KEY=`/`*TOKEN=`/`*SECRET=` 값은 `[REDACTED]` 로 가리고, env 덤프처럼 보이는
   본문은 통째로 차단합니다. 하나라도 걸리면 정제본만 게시하고 job 을 **실패**
   시킵니다(로그에는 분류 이름만, 값은 남기지 않음).
