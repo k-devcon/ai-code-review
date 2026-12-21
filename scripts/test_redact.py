@@ -51,7 +51,7 @@ class RedactTest(unittest.TestCase):
 
     def test_known_secret_values(self):
         env = {"META_API_KEY": FAKE_KEY, "GH_TOKEN": "short", "OTHER": "x" * 30,
-               "MUSE_SECRET_ENV": "OTHER"}
+               "REVIEW_SECRET_ENV": "OTHER"}
         secrets = known_secrets_from_env(env)
         self.assertIn(FAKE_KEY, secrets)
         self.assertIn("x" * 30, secrets)

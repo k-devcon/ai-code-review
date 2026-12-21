@@ -1,19 +1,20 @@
-# muse-review
+# ai-code-review
 
 조직 공통 AI 코드 리뷰어. PR 이 열리면 Claude Code CLI 가 diff 를 읽고 한국어로
 총평 + 인라인 코멘트를 남깁니다.
 
 > **v1 → v2.** v1 은 Muse Code CLI(`muse-spark-1.3-contributor`)를 썼는데 해당 모델이
 > 내려가 더 이상 동작하지 않습니다. v2 는 Claude Code CLI 로 바꿨고, 시크릿 이름이
-> `META_API_KEY` → `ANTHROPIC_API_KEY` 로 바뀝니다. 호출부에서 `@v1` → `@v2` 와
-> 시크릿 이름만 바꾸면 됩니다. 레포 이름은 호환을 위해 그대로 둡니다.
+> `META_API_KEY` → `ANTHROPIC_API_KEY` 로 바뀝니다. 레포 이름도 `muse-review` → `ai-code-review` 로
+> 바뀌었습니다. 호출부에서 `k-devcon/muse-review/...@v1` →
+> `k-devcon/ai-code-review/...@v2` 와 시크릿 이름을 바꾸세요.
 
 레포마다 워크플로 yml(약 110줄)과 리뷰 프롬프트(39줄)를 복사해 두던 것을 여기
 한 곳으로 모은 것입니다. 도입 레포에는 호출부 10여 줄만 남습니다.
 
 ## 도입
 
-레포에 `.github/workflows/muse-review.yml` 을 만듭니다.
+레포에 `.github/workflows/ai-code-review.yml` 을 만듭니다.
 
 ```yaml
 name: Claude Code Review
@@ -28,7 +29,7 @@ on:
 
 jobs:
   review:
-    uses: k-devcon/muse-review/.github/workflows/review.yml@v2
+    uses: k-devcon/ai-code-review/.github/workflows/review.yml@v2
     secrets:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
     permissions:
@@ -53,7 +54,7 @@ gh secret set ANTHROPIC_API_KEY --repo k-devcon/<repo>
 ## 레포별 리뷰 관점 추가 (선택)
 
 범용 관점(버그/보안/품질/성능/테스트)만으로 부족한 레포 — 예를 들어 인프라
-설정 레포처럼 봐야 할 것이 다른 경우 — 는 `.github/muse-review-focus.md` 를
+설정 레포처럼 봐야 할 것이 다른 경우 — 는 `.github/ai-code-review-focus.md` 를
 두면 base 프롬프트의 `__FOCUS__` 자리에 끼워 넣습니다. 공통 규약(배지 체계,
 코멘트 방식)은 그대로 물려받고 관점만 덧붙는 구조입니다.
 
@@ -80,10 +81,10 @@ gh secret set ANTHROPIC_API_KEY --repo k-devcon/<repo>
 
 ```bash
 ruby -ryaml -e 'y=YAML.load_file(".github/workflows/review.yml"); print y["jobs"]["review"]["steps"].find{|s|s["name"]=="Render review prompt"}["run"]' > /tmp/render.sh
-mkdir -p /tmp/ws/.muse-base/prompt && cp prompt/base.md /tmp/ws/.muse-base/prompt/
+mkdir -p /tmp/ws/.ai-review-base/prompt && cp prompt/base.md /tmp/ws/.ai-review-base/prompt/
 RUNNER_TEMP=/tmp/x GITHUB_WORKSPACE=/tmp/ws REPO=k-devcon/foo DEFAULT_BRANCH=main \
-  PR_NUMBER=1 HEAD_SHA=abc FOCUS_PATH=.github/muse-review-focus.md bash /tmp/render.sh
-cat /tmp/x/muse/prompt.md
+  PR_NUMBER=1 HEAD_SHA=abc FOCUS_PATH=.github/ai-code-review-focus.md bash /tmp/render.sh
+cat /tmp/x/ai-review/prompt.md
 ```
 
 `base.md` 는 워크플로와 **같은 릴리스 태그**에서 읽습니다(`base-ref` 입력,
@@ -116,7 +117,7 @@ cat /tmp/x/muse/prompt.md
 | `model` | `claude-sonnet-5-5` | 별칭(`sonnet`/`opus`)이나 전체 모델 ID |
 | `reasoning-effort` | `medium` | `low`/`medium`/`high`/`xhigh`/`max` |
 | `max-model-steps` | `30` | `claude --max-turns` |
-| `focus-path` | `.github/muse-review-focus.md` | 레포별 관점 파일 |
+| `focus-path` | `.github/ai-code-review-focus.md` | 레포별 관점 파일. 없으면 이전 경로 `.github/muse-review-focus.md` 도 읽음 |
 | `base-ref` | `v2` | base 프롬프트를 가져올 ref. 보통 건드리지 않음 |
 | `runs-on` | `self-hosted` | |
 | `timeout-minutes` | `20` | 실측 리뷰 소요는 5~6분 수준 |
