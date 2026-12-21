@@ -2,7 +2,7 @@
 # 여러 레포에 ANTHROPIC_API_KEY 시크릿을 한 번에 등록한다.
 #
 # 사용:
-#   scripts/set-api-key.sh                       # 기본 레포(web/admin/server)
+#   scripts/set-api-key.sh                       # 기본 레포(web/admin/server/nginx)
 #   scripts/set-api-key.sh k-devcon-nginx ...    # 레포 지정 (org 생략 가능)
 #   scripts/set-api-key.sh --remove-old          # 등록 후 META_API_KEY 삭제
 #   pbpaste | scripts/set-api-key.sh             # 키를 stdin 으로 (프롬프트 생략)
@@ -15,7 +15,7 @@ set -euo pipefail
 ORG="k-devcon"
 SECRET="ANTHROPIC_API_KEY"
 OLD_SECRET="META_API_KEY"
-DEFAULT_REPOS=(k-devcon-web k-devcon-admin k-devcon-server)
+DEFAULT_REPOS=(k-devcon-web k-devcon-admin k-devcon-server k-devcon-nginx)
 
 remove_old=false
 repos=()
